@@ -50,7 +50,7 @@ template<class T> constexpr bool fmt_ok(char c) {
  if(c=='u'||c=='x'||c=='o') return std::is_integral_v<V> && std::is_unsigned_v<V>;
  if(c=='f') return std::is_floating_point_v<V>;
  if(c=='c') return std::is_same_v<V,char>;
- if(c=='s') return std::is_same_v<V,std::string>;
+ if(c=='s') return std::is_same_v<V,std::string> || std::is_convertible_v<T,std::string>;
  if(c=='b') return std::is_same_v<V,bool>;
  return false;
 }
@@ -81,6 +81,93 @@ template<class T,class... R> void emit_fmt(std::ostream& out,const std::string& 
 template<class... T> void printf(const std::string& f,const T&... x){std::size_t i=0;emit_fmt(std::cout,f,i,x...);}
 template<class... T> void printfn(const std::string& f,const T&... x){printf(f,x...);std::cout<<'\n';}
 template<class T> void printn(const T& x){std::cout<<x<<'\n';}
+template<class T> void print(const T& x){std::cout<<x;}
+namespace io {
+ inline std::string read_line(){ std::string value; std::getline(std::cin,value); return value; }
+ inline char read_char(){ char value='\0'; if(!std::cin.get(value)) return '\0'; return value; }
+ inline bool eof(){ return std::cin.eof(); }
+ inline void write(const std::string& value){ std::cout<<value; }
+ inline void writeln(const std::string& value){ std::cout<<value<<'\n'; }
+}
+namespace str {
+ inline std::size_t length(const std::string& value){ return value.size(); }
+ inline bool contains(const std::string& value,const std::string& sequence){ return value.find(sequence)!=std::string::npos; }
+ inline bool starts_with(const std::string& value,const std::string& prefix){ return value.rfind(prefix,0)==0; }
+ inline bool ends_with(const std::string& value,const std::string& suffix){ return value.size()>=suffix.size() && value.compare(value.size()-suffix.size(),suffix.size(),suffix)==0; }
+ inline long long find(const std::string& value,const std::string& sequence){ auto p=value.find(sequence); return p==std::string::npos?-1:static_cast<long long>(p); }
+ inline int parse_i32(const std::string& value){ return std::stoi(value); }
+ inline double parse_f64(const std::string& value){ return std::stod(value); }
+}
+namespace env {
+#if defined(_WIN32)
+ inline constexpr bool WIN32=true;
+#else
+ inline constexpr bool WIN32=false;
+#endif
+#if defined(__linux__)
+ inline constexpr bool LINUX=true;
+#else
+ inline constexpr bool LINUX=false;
+#endif
+#if defined(__APPLE__) && defined(__MACH__)
+ inline constexpr bool MACOS=true;
+#else
+ inline constexpr bool MACOS=false;
+#endif
+#if defined(__FreeBSD__)
+ inline constexpr bool FREEBSD=true;
+#else
+ inline constexpr bool FREEBSD=false;
+#endif
+#if defined(__ANDROID__)
+ inline constexpr bool ANDROID=true;
+#else
+ inline constexpr bool ANDROID=false;
+#endif
+#if defined(__wasm__)
+ inline constexpr bool WASM=true;
+#else
+ inline constexpr bool WASM=false;
+#endif
+#if defined(__x86_64__) || defined(_M_X64)
+ inline constexpr bool X86_64=true;
+#else
+ inline constexpr bool X86_64=false;
+#endif
+#if defined(__i386__) || defined(_M_IX86)
+ inline constexpr bool X86=true;
+#else
+ inline constexpr bool X86=false;
+#endif
+#if defined(__aarch64__) || defined(_M_ARM64)
+ inline constexpr bool AARCH64=true;
+#else
+ inline constexpr bool AARCH64=false;
+#endif
+#if defined(__arm__) || defined(_M_ARM)
+ inline constexpr bool ARM=true;
+#else
+ inline constexpr bool ARM=false;
+#endif
+#if defined(__riscv) && __riscv_xlen==64
+ inline constexpr bool RISCV64=true;
+#else
+ inline constexpr bool RISCV64=false;
+#endif
+#if defined(__riscv) && __riscv_xlen==32
+ inline constexpr bool RISCV32=true;
+#else
+ inline constexpr bool RISCV32=false;
+#endif
+#ifdef NDEBUG
+ inline constexpr bool RELEASE=true;
+ inline constexpr bool DEBUG=false;
+#else
+ inline constexpr bool RELEASE=false;
+ inline constexpr bool DEBUG=true;
+#endif
+}
+
 )CPP";
  o<<"namespace gill { template<class T> auto length(const T& x){return x.size();} inline int parse_i32(const std::string&s){return std::stoi(s);} inline double parse_f64(const std::string&s){return std::stod(s);} template<class T> auto absolute(T x){return std::abs(x);} inline double sqrt(double x){return std::sqrt(x);} inline double pow(double a,double b){return std::pow(a,b);} }\n";
  for(auto&f:p.functions)if(!f.declarationOnly&&f.name!="main"){o<<cppType(f.returnType)<<" "<<f.name<<"(";for(std::size_t i=0;i<f.parameters.size();++i){if(i)o<<",";o<<cppType(f.parameters[i].type)<<" "<<f.parameters[i].name;}o<<");\n";}

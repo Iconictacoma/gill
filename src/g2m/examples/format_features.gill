@@ -1,0 +1,5 @@
+import stdlib::io;
+
+fn main() nil {
+    printfn("Name: %-8s Count: %08d Ratio: %.2f%%", "Gill", 42, 99.5);
+}

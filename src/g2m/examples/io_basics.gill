@@ -1,0 +1,11 @@
+import stdlib::io;
+
+fn main() nil {
+    print("Enter your name: ");
+    string name = io::read_line();
+    printfn("Hello, %s!", name);
+
+    print("Enter one character: ");
+    char ch = io::read_char();
+    printfn("Character: %c", ch);
+}

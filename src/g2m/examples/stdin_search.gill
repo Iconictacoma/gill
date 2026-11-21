@@ -1,0 +1,15 @@
+import stdlib::io;
+import stdlib::str;
+
+fn main() int {
+    print("Enter text: ");
+    string input = io::read_line();
+
+    if (str::contains(input, "Gill")) {
+        printfn("Found %s", "Gill");
+    } else {
+        printn("Sequence not found");
+    }
+
+    return 0;
+}

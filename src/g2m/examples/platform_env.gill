@@ -1,0 +1,19 @@
+import stdlib;
+
+fn main() int {
+    if (env::WIN32) {
+        printn("Windows");
+    } else if (env::LINUX) {
+        printn("Linux");
+    } else if (env::MACOS) {
+        printn("macOS");
+    } else {
+        printn("Other/unknown OS");
+    }
+
+    if (env::X86_64) {
+        printn("x86-64");
+    }
+
+    return 0;
+}

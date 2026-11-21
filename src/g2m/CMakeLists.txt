@@ -22,3 +22,8 @@ add_test(NAME g2m_functions_control COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/exam
 
 add_test(NAME g2m_format_argv COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/format_argv.gill -c ${CMAKE_CURRENT_BINARY_DIR}/format_argv_test)
 add_test(NAME g2m_main_zstring COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/main_zstring.gill -c ${CMAKE_CURRENT_BINARY_DIR}/main_zstring_test)
+
+add_test(NAME g2m_platform_env COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/platform_env.gill -c ${CMAKE_CURRENT_BINARY_DIR}/platform_env_test)
+add_test(NAME g2m_stdin_search COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/stdin_search.gill -c ${CMAKE_CURRENT_BINARY_DIR}/stdin_search_test)
+add_test(NAME g2m_io_basics COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/io_basics.gill -c ${CMAKE_CURRENT_BINARY_DIR}/io_basics_test)
+add_test(NAME g2m_format_features COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/format_features.gill -c ${CMAKE_CURRENT_BINARY_DIR}/format_features_test)
