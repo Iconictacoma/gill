@@ -1,0 +1,6 @@
+module demo::math;
+import demo::numbers;
+
+fn add(i32 left, i32 right) i32 {
+    return demo::numbers::sum(left, right);
+}

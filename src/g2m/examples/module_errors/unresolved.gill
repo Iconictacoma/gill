@@ -1,0 +1,2 @@
+import missing::module;
+fn main() nil { }

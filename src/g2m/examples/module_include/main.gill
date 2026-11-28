@@ -1,0 +1,6 @@
+import shared::answer;
+
+fn main() i32 {
+    printfn("%d", shared::answer::value());
+    return 0;
+}

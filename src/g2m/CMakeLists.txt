@@ -27,3 +27,23 @@ add_test(NAME g2m_platform_env COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/
 add_test(NAME g2m_stdin_search COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/stdin_search.gill -c ${CMAKE_CURRENT_BINARY_DIR}/stdin_search_test)
 add_test(NAME g2m_io_basics COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/io_basics.gill -c ${CMAKE_CURRENT_BINARY_DIR}/io_basics_test)
 add_test(NAME g2m_format_features COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/format_features.gill -c ${CMAKE_CURRENT_BINARY_DIR}/format_features_test)
+
+add_test(NAME g2m_module_resolution
+    COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/module_resolution/main.gill
+            -c ${CMAKE_CURRENT_BINARY_DIR}/module_resolution_test)
+add_test(NAME g2m_module_include
+    COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/module_include/main.gill
+            -I ${CMAKE_CURRENT_SOURCE_DIR}/examples/module_include_lib
+            -c ${CMAKE_CURRENT_BINARY_DIR}/module_include_test)
+
+add_test(NAME g2m_module_cycle
+    COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/module_cycle/main.gill
+            -c ${CMAKE_CURRENT_BINARY_DIR}/module_cycle_test)
+add_test(NAME g2m_unresolved_module
+    COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/module_errors/unresolved.gill
+            -c ${CMAKE_CURRENT_BINARY_DIR}/unresolved_module_test)
+set_tests_properties(g2m_unresolved_module PROPERTIES WILL_FAIL TRUE)
+add_test(NAME g2m_mismatched_module
+    COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/module_errors/mismatch.gill
+            -c ${CMAKE_CURRENT_BINARY_DIR}/mismatched_module_test)
+set_tests_properties(g2m_mismatched_module PROPERTIES WILL_FAIL TRUE)

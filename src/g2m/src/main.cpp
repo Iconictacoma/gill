@@ -25,9 +25,19 @@ static void emitStmt(std::ostream&o,const g2m::Statement&s,int d){
  case K::For:{std::string init=s.name;static const std::unordered_map<std::string,std::string> aliases={{"i8","std::int8_t"},{"i16","std::int16_t"},{"i32","std::int32_t"},{"int","std::int32_t"},{"i64","std::int64_t"},{"u8","std::uint8_t"},{"u16","std::uint16_t"},{"u32","std::uint32_t"},{"u64","std::uint64_t"},{"f32","float"},{"f64","double"},{"bool","bool"},{"char","char"},{"string","std::string"}};for(auto&[a,b]:aliases){if(init.rfind(a+" ",0)==0){init.replace(0,a.size(),b);break;}}o<<pad<<"for ("<<init<<"; "<<s.condition<<"; "<<s.increment<<") {\n";for(auto&x:s.body)emitStmt(o,x,d+2);o<<pad<<"}\n";break;}
  }
 }
-static bool emit(const g2m::Program&p,const fs::path&path,std::string&err){
+static void openModule(std::ostream& o,const std::string& module){
+ if(!module.empty()) o<<"namespace "<<module<<" {\n";
+}
+static void closeModule(std::ostream& o,const std::string& module){
+ if(!module.empty()) o<<"} // namespace "<<module<<"\n";
+}
+static bool emit(const std::vector<g2m::Function>& functions,const std::string& entryModule,const fs::path&path,std::string&err){
  const g2m::Function*main=nullptr;std::unordered_set<std::string>names;
- for(auto&f:p.functions){if(!names.insert(f.name).second){err="duplicate function '"+f.name+"'";return false;}if(f.name=="main"&&!f.declarationOnly)main=&f;}
+ for(auto&f:functions){
+   std::string qualified=f.moduleName.empty()?f.name:f.moduleName+"::"+f.name;
+   if(!names.insert(qualified).second){err="duplicate function '"+qualified+"'";return false;}
+   if(f.name=="main"&&f.moduleName==entryModule&&!f.declarationOnly)main=&f;
+ }
  if(!main){err="missing fn main entry point";return false;}
  if(!(main->returnType=="nil"||main->returnType=="i32"||main->returnType=="int")){err="main must return nil, i32, or int";return false;}
  bool withArgs=false; if(!main->parameters.empty()){
@@ -170,14 +180,155 @@ namespace env {
 
 )CPP";
  o<<"namespace gill { template<class T> auto length(const T& x){return x.size();} inline int parse_i32(const std::string&s){return std::stoi(s);} inline double parse_f64(const std::string&s){return std::stod(s);} template<class T> auto absolute(T x){return std::abs(x);} inline double sqrt(double x){return std::sqrt(x);} inline double pow(double a,double b){return std::pow(a,b);} }\n";
- for(auto&f:p.functions)if(!f.declarationOnly&&f.name!="main"){o<<cppType(f.returnType)<<" "<<f.name<<"(";for(std::size_t i=0;i<f.parameters.size();++i){if(i)o<<",";o<<cppType(f.parameters[i].type)<<" "<<f.parameters[i].name;}o<<");\n";}
- for(auto&f:p.functions)if(!f.declarationOnly&&f.name!="main"){o<<cppType(f.returnType)<<" "<<f.name<<"(";for(std::size_t i=0;i<f.parameters.size();++i){if(i)o<<",";o<<cppType(f.parameters[i].type)<<" "<<f.parameters[i].name;}o<<"){\n";for(auto&s:f.body)emitStmt(o,s,2);if(f.returnType=="nil")o<<"  return;\n";o<<"}\n";}
- if(withArgs && main->parameters[1].type=="string[]") o<<"int main(int g2m_argc,char** g2m_argv){ std::vector<std::string> gill_argv; for(int i=0;i<g2m_argc;++i) gill_argv.emplace_back(g2m_argv[i]);\n";
- else if(withArgs) o<<"int main(int g2m_argc,char** g2m_argv){\n";
- else o<<"int main(){\n";
- if(withArgs){o<<"  "<<cppType(main->parameters[0].type)<<" "<<main->parameters[0].name<<" = g2m_argc;\n";if(main->parameters[1].type=="string[]")o<<"  auto "<<main->parameters[1].name<<" = gill_argv;\n";else o<<"  char** "<<main->parameters[1].name<<" = g2m_argv;\n";}
- for(auto&s:main->body)emitStmt(o,s,2);if(main->returnType=="nil")o<<"  return 0;\n";else o<<"  return 0;\n";o<<"}\n";return true;
+ for(auto&f:functions)if(!f.declarationOnly&&!(f.name=="main"&&f.moduleName.empty())){
+   openModule(o,f.moduleName);
+   o<<cppType(f.returnType)<<" "<<f.name<<"(";
+   for(std::size_t i=0;i<f.parameters.size();++i){if(i)o<<",";o<<cppType(f.parameters[i].type)<<" "<<f.parameters[i].name;}
+   o<<");\n";
+   closeModule(o,f.moduleName);
+ }
+ for(auto&f:functions)if(!f.declarationOnly&&!(f.name=="main"&&f.moduleName.empty())){
+   openModule(o,f.moduleName);
+   o<<cppType(f.returnType)<<" "<<f.name<<"(";
+   for(std::size_t i=0;i<f.parameters.size();++i){if(i)o<<",";o<<cppType(f.parameters[i].type)<<" "<<f.parameters[i].name;}
+   o<<"){\n";
+   for(auto&stmt:f.body)emitStmt(o,stmt,2);
+   if(f.returnType=="nil")o<<"  return;\n";
+   o<<"}\n";
+   closeModule(o,f.moduleName);
+ }
+ if(!entryModule.empty()){
+   if(withArgs && main->parameters[1].type=="string[]"){
+     o<<"int main(int g2m_argc,char** g2m_argv){ std::vector<std::string> gill_argv; for(int i=0;i<g2m_argc;++i) gill_argv.emplace_back(g2m_argv[i]); ";
+     if(main->returnType=="nil")o<<entryModule<<"::main(g2m_argc,gill_argv); return 0; }\n";
+     else o<<"return "<<entryModule<<"::main(g2m_argc,gill_argv); }\n";
+   } else if(withArgs){
+     o<<"int main(int g2m_argc,char** g2m_argv){ ";
+     if(main->returnType=="nil")o<<entryModule<<"::main(g2m_argc,g2m_argv); return 0; }\n";
+     else o<<"return "<<entryModule<<"::main(g2m_argc,g2m_argv); }\n";
+   } else {
+     o<<"int main(){ ";
+     if(main->returnType=="nil")o<<entryModule<<"::main(); return 0; }\n";
+     else o<<"return "<<entryModule<<"::main(); }\n";
+   }
+ } else {
+   if(withArgs && main->parameters[1].type=="string[]") o<<"int main(int g2m_argc,char** g2m_argv){ std::vector<std::string> gill_argv; for(int i=0;i<g2m_argc;++i) gill_argv.emplace_back(g2m_argv[i]);\n";
+   else if(withArgs) o<<"int main(int g2m_argc,char** g2m_argv){\n";
+   else o<<"int main(){\n";
+   if(withArgs){
+     o<<"  "<<cppType(main->parameters[0].type)<<" "<<main->parameters[0].name<<" = g2m_argc;\n";
+     if(main->parameters[1].type=="string[]")o<<"  auto "<<main->parameters[1].name<<" = gill_argv;\n";
+     else o<<"  char** "<<main->parameters[1].name<<" = g2m_argv;\n";
+   }
+   for(auto&stmt:main->body)emitStmt(o,stmt,2);
+   o<<"  return 0;\n}\n";
+ }
+ return true;
 }
-int main(int argc,char**argv){if(argc<2){std::cerr<<"Usage: g2m <file.gill> [-c output] [-Ro]\n";return 1;}std::string input=argv[1],output;bool release=false;for(int i=2;i<argc;++i){std::string a=argv[i];if(a=="-c"){if(++i>=argc){std::cerr<<"g2m: -c requires output name\n";return 1;}output=argv[i];}else if(a=="-Ro")release=true;else{std::cerr<<"g2m: unknown option "<<a<<"\n";return 1;}}if(output.empty())output=fs::path(input).stem().string();
- std::ifstream in(input);if(!in){std::cerr<<"g2m: cannot open "<<input<<"\n";return 1;}std::string src((std::istreambuf_iterator<char>(in)),{});g2m::Lexer lex(src);auto ts=lex.scan();for(auto&e:lex.errors())std::cerr<<"g2m: "<<e<<"\n";if(!lex.errors().empty())return 1;g2m::Parser parser(ts);auto p=parser.parse();for(auto&e:parser.errors())std::cerr<<"g2m: "<<e<<"\n";if(!parser.errors().empty())return 1;
- fs::path cpp=output+".g2m.cpp";std::string err;if(!emit(p,cpp,err)){std::cerr<<"g2m: "<<err<<"\n";return 1;}const char*cxx=std::getenv("CXX");std::string cmd=shquote(cxx?cxx:"c++")+" "+shquote(cpp.string())+(release?" -std=c++20 -O2 -DNDEBUG":" -std=c++20 -O0 -g")+" -o "+shquote(output);int rc=std::system(cmd.c_str());std::error_code ec;fs::remove(cpp,ec);if(rc){std::cerr<<"g2m: host C++ compiler failed\n";return 1;}std::cout<<"g2m: created executable '"<<output<<"'\n";return 0;}
+static bool isBuiltinModule(const std::string& name){
+ return name=="stdlib" || name.rfind("stdlib::",0)==0;
+}
+static fs::path moduleFilePath(const fs::path& root,const std::string& module){
+ fs::path rel;
+ std::size_t start=0;
+ while(start<module.size()){
+   auto end=module.find("::",start);
+   rel/=module.substr(start,end==std::string::npos?std::string::npos:end-start);
+   if(end==std::string::npos)break;
+   start=end+2;
+ }
+ rel += ".gill";
+ return root/rel;
+}
+static bool parseSource(const fs::path& path,g2m::Program& program,std::string& err){
+ std::ifstream in(path);
+ if(!in){err="cannot open source file '"+path.string()+"'";return false;}
+ std::string src((std::istreambuf_iterator<char>(in)),{});
+ g2m::Lexer lex(src);auto tokens=lex.scan();
+ if(!lex.errors().empty()){for(auto&e:lex.errors())err+=path.string()+": "+e+"\n";return false;}
+ g2m::Parser parser(tokens);program=parser.parse();
+ if(!parser.errors().empty()){for(auto&e:parser.errors())err+=path.string()+": "+e+"\n";return false;}
+ return true;
+}
+struct ModuleLoader {
+ std::vector<fs::path> searchRoots;
+ std::unordered_map<std::string,fs::path> loaded;
+ std::unordered_set<std::string> visiting;
+ std::vector<g2m::Function> functions;
+ std::string error;
+ bool load(const std::string& module,const fs::path& importer){
+   if(isBuiltinModule(module))return true;
+   if(loaded.find(module)!=loaded.end())return true;
+   if(visiting.count(module)){
+     error="circular module import detected for '"+module+"'";
+     return false;
+   }
+   visiting.insert(module);
+   std::vector<fs::path> roots;
+   if(!importer.empty())roots.push_back(importer.parent_path());
+   for(const auto&r:searchRoots)roots.push_back(r);
+   fs::path found;
+   for(const auto&r:roots){
+     std::error_code ec;
+     auto candidate=moduleFilePath(r,module);
+     if(fs::is_regular_file(candidate,ec)){
+       found=fs::weakly_canonical(candidate,ec);
+       if(ec)found=fs::absolute(candidate);
+       break;
+     }
+   }
+   if(found.empty()){
+     visiting.erase(module);
+     error="cannot resolve module '"+module+"' imported by '"+importer.string()+"' (expected a matching .gill file; use -I to add search directories)";
+     return false;
+   }
+   g2m::Program program;
+   if(!parseSource(found,program,error)){visiting.erase(module);return false;}
+   if(program.moduleName!=module){
+     visiting.erase(module);
+     error="module file '"+found.string()+"' must declare 'module "+module+";' (or 'pub module "+module+";')";
+     return false;
+   }
+   loaded.emplace(module,found);
+   for(const auto& dependency:program.imports){
+     if(!load(dependency,found)){visiting.erase(module);return false;}
+   }
+   for(auto&f:program.functions){f.moduleName=program.moduleName;functions.push_back(std::move(f));}
+   visiting.erase(module);
+   return true;
+ }
+};
+int main(int argc,char**argv){
+ if(argc<2){std::cerr<<"Usage: g2m <file.gill> [-c output] [-Ro] [-I directory]...\n";return 1;}
+ std::string input=argv[1],output;bool release=false;std::vector<fs::path> includeDirs;
+ for(int i=2;i<argc;++i){
+   std::string a=argv[i];
+   if(a=="-c"){if(++i>=argc){std::cerr<<"g2m: -c requires output name\n";return 1;}output=argv[i];}
+   else if(a=="-I"){if(++i>=argc){std::cerr<<"g2m: -I requires a directory\n";return 1;}includeDirs.emplace_back(argv[i]);}
+   else if(a.rfind("-I",0)==0&&a.size()>2)includeDirs.emplace_back(a.substr(2));
+   else if(a=="-Ro")release=true;
+   else{std::cerr<<"g2m: unknown option "<<a<<"\n";return 1;}
+ }
+ fs::path inputPath=fs::absolute(input);
+ if(output.empty())output=fs::path(input).stem().string();
+ g2m::Program rootProgram;std::string err;
+ if(!parseSource(inputPath,rootProgram,err)){std::cerr<<"g2m: "<<err;return 1;}
+ ModuleLoader loader;
+ loader.searchRoots=includeDirs;
+ loader.searchRoots.push_back(inputPath.parent_path());
+ loader.searchRoots.push_back(fs::current_path());
+ if(!rootProgram.moduleName.empty())loader.loaded.emplace(rootProgram.moduleName,inputPath);
+ for(const auto&module:rootProgram.imports){
+   if(!loader.load(module,inputPath)){std::cerr<<"g2m: "<<loader.error<<"\n";return 1;}
+ }
+ std::vector<g2m::Function> allFunctions=std::move(loader.functions);
+ for(auto&f:rootProgram.functions){f.moduleName=rootProgram.moduleName;allFunctions.push_back(std::move(f));}
+ fs::path cpp=output+".g2m.cpp";
+ if(!emit(allFunctions,rootProgram.moduleName,cpp,err)){std::cerr<<"g2m: "<<err<<"\n";return 1;}
+ const char*cxx=std::getenv("CXX");
+ std::string cmd=shquote(cxx?cxx:"c++")+" "+shquote(cpp.string())+
+   (release?" -std=c++20 -O2 -DNDEBUG":" -std=c++20 -O0 -g")+" -o "+shquote(output);
+ int rc=std::system(cmd.c_str());std::error_code ec;fs::remove(cpp,ec);
+ if(rc){std::cerr<<"g2m: host C++ compiler failed\n";return 1;}
+ std::cout<<"g2m: created executable '"<<output<<"'\n";return 0;
+}

@@ -1,0 +1,6 @@
+import cyc::a;
+
+fn main() i32 {
+    printfn("%d", cyc::a::value());
+    return 0;
+}

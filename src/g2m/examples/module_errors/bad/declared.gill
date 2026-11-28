@@ -1,0 +1,2 @@
+module bad::not_declared;
+fn helper() nil { }
