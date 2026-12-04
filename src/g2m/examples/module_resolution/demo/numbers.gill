@@ -1,5 +1,5 @@
 pub module demo::numbers;
 
-fn sum(i32 left, i32 right) i32 {
+pub fn sum(i32 left, i32 right) i32 {
     return left + right;
 }

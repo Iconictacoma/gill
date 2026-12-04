@@ -47,3 +47,14 @@ add_test(NAME g2m_mismatched_module
     COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/module_errors/mismatch.gill
             -c ${CMAKE_CURRENT_BINARY_DIR}/mismatched_module_test)
 set_tests_properties(g2m_mismatched_module PROPERTIES WILL_FAIL TRUE)
+
+add_test(NAME g2m_public_function_visibility
+    COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/visibility/public/main.gill
+            -c ${CMAKE_CURRENT_BINARY_DIR}/visibility_public_test)
+add_test(NAME g2m_private_same_module_visibility
+    COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/visibility/local/main.gill
+            -c ${CMAKE_CURRENT_BINARY_DIR}/visibility_local_test)
+add_test(NAME g2m_private_cross_module_rejected
+    COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/visibility/private/main.gill
+            -c ${CMAKE_CURRENT_BINARY_DIR}/visibility_private_test)
+set_tests_properties(g2m_private_cross_module_rejected PROPERTIES WILL_FAIL TRUE)

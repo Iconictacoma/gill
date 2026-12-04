@@ -1,6 +1,6 @@
 module cyc::a;
 import cyc::b;
 
-fn value() i32 {
+pub fn value() i32 {
     return cyc::b::answer();
 }

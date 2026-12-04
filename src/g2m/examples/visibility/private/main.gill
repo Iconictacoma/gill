@@ -1,0 +1,4 @@
+import demo::hidden;
+fn main() i32 {
+    return demo::hidden::secret();
+}

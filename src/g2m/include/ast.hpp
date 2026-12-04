@@ -11,6 +11,6 @@ struct Statement {
  std::vector<std::string> arguments;
  std::vector<Statement> body,otherwise;
 };
-struct Function {std::string name,returnType,moduleName;std::vector<Parameter> parameters;std::vector<Statement> body;bool declarationOnly=false;};
+struct Function {std::string name,returnType,moduleName;std::vector<Parameter> parameters;std::vector<Statement> body;bool declarationOnly=false,isPublic=false;};
 struct Program {std::string moduleName;bool modulePublic=false;std::vector<std::string> imports;std::vector<Function> functions;};
 }

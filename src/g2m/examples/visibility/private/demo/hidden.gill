@@ -1,0 +1,2 @@
+module demo::hidden;
+fn secret() i32 { return 7; }

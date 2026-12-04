@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <regex>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -30,6 +31,62 @@ static void openModule(std::ostream& o,const std::string& module){
 }
 static void closeModule(std::ostream& o,const std::string& module){
  if(!module.empty()) o<<"} // namespace "<<module<<"\n";
+}
+static void collectExpressions(const std::vector<g2m::Statement>& statements,std::vector<std::string>& out){
+ for(const auto& s:statements){
+   if(!s.value.empty())out.push_back(s.value);
+   if(!s.condition.empty())out.push_back(s.condition);
+   if(!s.increment.empty())out.push_back(s.increment);
+   if(!s.name.empty()&&s.kind==g2m::Statement::Kind::For)out.push_back(s.name);
+   collectExpressions(s.body,out);collectExpressions(s.otherwise,out);
+ }
+}
+static bool validateVisibility(const std::vector<g2m::Function>& functions,std::string& err){
+ std::unordered_map<std::string,const g2m::Function*> byQualified;
+ std::unordered_map<std::string,std::vector<const g2m::Function*>> byName;
+ for(const auto& f:functions){
+   std::string q=f.moduleName.empty()?f.name:f.moduleName+"::"+f.name;
+   byQualified.emplace(q,&f);byName[f.name].push_back(&f);
+ }
+ const std::regex qualifiedCall(R"(((?:[A-Za-z_][A-Za-z0-9_]*::)+)([A-Za-z_][A-Za-z0-9_]*)\s*\()");
+ const std::regex plainCall(R"(\b([A-Za-z_][A-Za-z0-9_]*)\s*\()");
+ for(const auto& caller:functions){
+   std::vector<std::string> expressions;collectExpressions(caller.body,expressions);
+   for(const auto& expression:expressions){
+     std::string code=expression;
+     // Ignore call-like text inside string and character literals.
+     for(std::size_t i=0;i<code.size();){
+       if(code[i]=='"'||code[i]=='\''){
+         char quote=code[i];code[i++]=' ';
+         while(i<code.size()){
+           if(code[i]=='\\'){code[i++]=' ';if(i<code.size())code[i++]=' ';continue;}
+           char c=code[i];code[i++]=' ';if(c==quote)break;
+         }
+       }else ++i;
+     }
+     for(std::sregex_iterator it(code.begin(),code.end(),qualifiedCall),end;it!=end;++it){
+       std::string modulePath=(*it)[1].str();modulePath.resize(modulePath.size()-2);
+       std::string functionName=(*it)[2].str();
+       auto target=byQualified.find(modulePath+"::"+functionName);
+       if(target!=byQualified.end() && target->second->moduleName!=caller.moduleName && !target->second->isPublic){
+         err="function '"+modulePath+"::"+functionName+"' is private; declare it with 'pub fn' to call it from module '"+(caller.moduleName.empty()?"<root>":caller.moduleName)+"'";
+         return false;
+       }
+     }
+     for(std::sregex_iterator it(code.begin(),code.end(),plainCall),end;it!=end;++it){
+       std::string name=(*it)[1].str();
+       auto pos=static_cast<std::size_t>((*it).position());
+       if(pos>=2 && code.substr(pos-2,2)=="::")continue;
+       if(name=="if"||name=="while"||name=="for"||name=="switch")continue;
+       auto found=byName.find(name);if(found==byName.end())continue;
+       bool local=false;for(auto* candidate:found->second)if(candidate->moduleName==caller.moduleName)local=true;
+       if(local)continue;
+       err="function '"+name+"' belongs to another module; cross-module calls must use its qualified module path";
+       return false;
+     }
+   }
+ }
+ return true;
 }
 static bool emit(const std::vector<g2m::Function>& functions,const std::string& entryModule,const fs::path&path,std::string&err){
  const g2m::Function*main=nullptr;std::unordered_set<std::string>names;
@@ -323,6 +380,7 @@ int main(int argc,char**argv){
  }
  std::vector<g2m::Function> allFunctions=std::move(loader.functions);
  for(auto&f:rootProgram.functions){f.moduleName=rootProgram.moduleName;allFunctions.push_back(std::move(f));}
+ if(!validateVisibility(allFunctions,err)){std::cerr<<"g2m: "<<err<<"\n";return 1;}
  fs::path cpp=output+".g2m.cpp";
  if(!emit(allFunctions,rootProgram.moduleName,cpp,err)){std::cerr<<"g2m: "<<err<<"\n";return 1;}
  const char*cxx=std::getenv("CXX");
