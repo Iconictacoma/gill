@@ -58,3 +58,12 @@ add_test(NAME g2m_private_cross_module_rejected
     COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/visibility/private/main.gill
             -c ${CMAKE_CURRENT_BINARY_DIR}/visibility_private_test)
 set_tests_properties(g2m_private_cross_module_rejected PROPERTIES WILL_FAIL TRUE)
+
+add_test(NAME g2m_type_error_initializer
+    COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/type_errors/initializer.gill
+            -c ${CMAKE_CURRENT_BINARY_DIR}/type_error_initializer)
+set_tests_properties(g2m_type_error_initializer PROPERTIES WILL_FAIL TRUE)
+add_test(NAME g2m_type_error_return
+    COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/type_errors/return.gill
+            -c ${CMAKE_CURRENT_BINARY_DIR}/type_error_return)
+set_tests_properties(g2m_type_error_return PROPERTIES WILL_FAIL TRUE)

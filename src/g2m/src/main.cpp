@@ -88,6 +88,118 @@ static bool validateVisibility(const std::vector<g2m::Function>& functions,std::
  }
  return true;
 }
+
+static bool isIntegerType(const std::string& t){
+ return t=="i8"||t=="i16"||t=="i32"||t=="int"||t=="i64"||t=="i128"||t=="isize"||
+ t=="u8"||t=="u16"||t=="u32"||t=="u64"||t=="u128"||t=="usize";
+}
+static bool isFloatType(const std::string& t){return t=="f32"||t=="f64";}
+static bool knownType(const std::string& t){
+ static const std::unordered_set<std::string> types={"nil","i8","i16","i32","int","i64","i128","u8","u16","u32","u64","u128","isize","usize","f32","f64","bool","char","string","string[]","zString*"};
+ if(types.count(t))return true;
+ if(t.find('*')!=std::string::npos)return true;
+ return false;
+}
+static std::string trimCopy(std::string s){
+ auto a=s.find_first_not_of(" \t\r\n");if(a==std::string::npos)return {};
+ auto b=s.find_last_not_of(" \t\r\n");return s.substr(a,b-a+1);
+}
+static std::string inferSimpleType(const std::string& raw,const std::unordered_map<std::string,std::string>& vars,
+ const std::unordered_map<std::string,std::string>& funcs){
+ std::string e=trimCopy(raw);if(e.empty())return "nil";
+ if(e=="true"||e=="false")return "bool";
+ if(e.find("==")!=std::string::npos||e.find("!=")!=std::string::npos||e.find("<=")!=std::string::npos||e.find(">=")!=std::string::npos||e.find("<")!=std::string::npos||e.find(">")!=std::string::npos||e.find("&&")!=std::string::npos||e.find("||")!=std::string::npos)return "bool";
+ if(e.rfind("str::contains",0)==0||e.rfind("str::starts_with",0)==0||e.rfind("str::ends_with",0)==0||e.rfind("env::",0)==0)return "bool";
+ if(e.size()>=2&&e.front()=='"'&&e.back()=='"')return "string";
+ if(e.size()>=2&&e.front()=='\''&&e.back()=='\'')return "char";
+ if(std::regex_match(e,std::regex(R"([0-9]+)")))return "i32";
+ if(std::regex_match(e,std::regex(R"([0-9]+\.[0-9]+)")))return "f64";
+ // Strip fully enclosing parentheses.
+ while(e.size()>1&&e.front()=='('&&e.back()==')')e=e.substr(1,e.size()-2);
+ auto v=vars.find(e);if(v!=vars.end())return v->second;
+ auto f=funcs.find(e);if(f!=funcs.end())return f->second;
+ // A direct function call, including a qualified call.
+ std::smatch m;
+ if(std::regex_match(e,m,std::regex(R"(([A-Za-z_][A-Za-z0-9_:]*)\s*\(.*\))"))){
+   auto it=funcs.find(m[1].str());if(it!=funcs.end())return it->second;
+ }
+ // Infer simple arithmetic expressions from identifiers and numeric literals.
+ bool hasFloat=false,hasInteger=false,hasString=false,hasBool=false;
+ std::regex atom(R"([A-Za-z_][A-Za-z0-9_:]*|[0-9]+(?:\.[0-9]+)?|"[^"]*"|'[^']*')");
+ for(std::sregex_iterator it(e.begin(),e.end(),atom),end;it!=end;++it){
+   std::string a=it->str();
+   if(a.front()=='"'){hasString=true;continue;}
+   if(a.front()=='\'')continue;
+   if(std::isdigit((unsigned char)a.front())){if(a.find('.')!=std::string::npos)hasFloat=true;else hasInteger=true;continue;}
+   if(a=="true"||a=="false"){hasBool=true;continue;}
+   auto q=vars.find(a);if(q!=vars.end()){if(isFloatType(q->second))hasFloat=true;else if(isIntegerType(q->second))hasInteger=true;else if(q->second=="string")hasString=true;else if(q->second=="bool")hasBool=true;}
+   auto fn=funcs.find(a);if(fn!=funcs.end()){if(isFloatType(fn->second))hasFloat=true;else if(isIntegerType(fn->second))hasInteger=true;else if(fn->second=="string")hasString=true;}
+ }
+ if(hasString)return "string";
+ if(hasBool&&!hasFloat&&!hasInteger)return "bool";
+ if(hasFloat)return "f64";
+ if(hasInteger)return "i32";
+ // Comparisons and logical expressions have bool result.
+ if(e.find("==")!=std::string::npos||e.find("!=")!=std::string::npos||
+    e.find("<")!=std::string::npos||e.find(">")!=std::string::npos||
+    e.find("&&")!=std::string::npos||e.find("||")!=std::string::npos)return "bool";
+ return {};
+}
+static bool assignableType(const std::string& from,const std::string& to){
+ if(from.empty()||to.empty())return true; // Defer expressions outside this milestone.
+ if(from==to)return true;
+ if(isIntegerType(from)&&isIntegerType(to)){
+   auto bits=[](const std::string& t){if(t=="isize"||t=="usize")return (int)(sizeof(void*)*8);if(t=="int")return 32;return std::stoi(t.substr(1));};
+   bool fs=from[0]=='i'||from=="int"||from=="isize",ts=to[0]=='i'||to=="int"||to=="isize";
+   return bits(to)>bits(from)||(bits(to)==bits(from)&&fs==ts);
+ }
+ if(isFloatType(from)&&isFloatType(to))return from=="f32"&&to=="f64";
+ if(isIntegerType(from)&&isFloatType(to))return true;
+ return false;
+}
+static bool checkStatements(const std::vector<g2m::Statement>& statements,std::unordered_map<std::string,std::string>& vars,
+ const std::string& returnType,const std::unordered_map<std::string,std::string>& funcs,std::string& err){
+ using K=g2m::Statement::Kind;
+ for(const auto& s:statements){
+   if(s.kind==K::Variable){
+     if(!knownType(s.declaredType)){err="unknown type '"+s.declaredType+"'";return false;}
+     auto actual=inferSimpleType(s.value,vars,funcs);
+     if(!assignableType(actual,s.declaredType) && !(isIntegerType(actual)&&isIntegerType(s.declaredType)&&std::regex_match(trimCopy(s.value),std::regex(R"([0-9]+)"))) && !(isFloatType(actual)&&isFloatType(s.declaredType)&&std::regex_match(trimCopy(s.value),std::regex(R"([0-9]+\.[0-9]+)")))){err="cannot initialize '"+s.declaredType+"' with value of type '"+actual+"'";return false;}
+     vars[s.name]=s.declaredType;
+   }else if(s.kind==K::Return){
+     auto actual=s.value.empty()?"nil":inferSimpleType(s.value,vars,funcs);
+     if(!assignableType(actual,returnType)){err="return type mismatch: function returns '"+returnType+"' but expression has type '"+actual+"'";return false;}
+   }else if(s.kind==K::If||s.kind==K::While){
+     auto cond=inferSimpleType(s.condition,vars,funcs);
+     if(!cond.empty()&&cond!="bool"){err="condition must have type 'bool', got '"+cond+"'";return false;}
+     auto nested=vars;if(!checkStatements(s.body,nested,returnType,funcs,err))return false;
+     nested=vars;if(!checkStatements(s.otherwise,nested,returnType,funcs,err))return false;
+   }else if(s.kind==K::Block){
+     auto nested=vars;if(!checkStatements(s.body,nested,returnType,funcs,err))return false;
+   }
+ }
+ return true;
+}
+static bool validateTypes(const std::vector<g2m::Function>& functions,std::string& err){
+ std::unordered_map<std::string,std::string> funcs;
+ for(const auto& f:functions){
+   funcs[f.name]=f.returnType;
+   funcs[f.moduleName.empty()?f.name:f.moduleName+"::"+f.name]=f.returnType;
+ }
+ for(const auto& f:functions){
+   if(!knownType(f.returnType)){err="function '"+f.name+"' has unknown return type '"+f.returnType+"'";return false;}
+   std::unordered_map<std::string,std::string> vars;
+   for(const auto& p:f.parameters){
+     if(!knownType(p.type)){err="parameter '"+p.name+"' has unknown type '"+p.type+"'";return false;}
+     vars[p.name]=p.type;
+   }
+   if(!f.declarationOnly&&!checkStatements(f.body,vars,f.returnType,funcs,err)){
+     err="in function '"+(f.moduleName.empty()?f.name:f.moduleName+"::"+f.name)+"': "+err;return false;
+   }
+ }
+ return true;
+}
+
 static bool emit(const std::vector<g2m::Function>& functions,const std::string& entryModule,const fs::path&path,std::string&err){
  const g2m::Function*main=nullptr;std::unordered_set<std::string>names;
  for(auto&f:functions){
@@ -381,6 +493,7 @@ int main(int argc,char**argv){
  std::vector<g2m::Function> allFunctions=std::move(loader.functions);
  for(auto&f:rootProgram.functions){f.moduleName=rootProgram.moduleName;allFunctions.push_back(std::move(f));}
  if(!validateVisibility(allFunctions,err)){std::cerr<<"g2m: "<<err<<"\n";return 1;}
+ if(!validateTypes(allFunctions,err)){std::cerr<<"g2m: type error: "<<err<<"\n";return 1;}
  fs::path cpp=output+".g2m.cpp";
  if(!emit(allFunctions,rootProgram.moduleName,cpp,err)){std::cerr<<"g2m: "<<err<<"\n";return 1;}
  const char*cxx=std::getenv("CXX");
