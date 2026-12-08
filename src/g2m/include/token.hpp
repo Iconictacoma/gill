@@ -9,7 +9,7 @@ enum class TokenKind {
  LeftParen,RightParen,LeftBrace,RightBrace,LeftBracket,RightBracket,
  Semicolon,Comma,Equal,Plus,Minus,Star,Slash,Percent,Bang,
  EqualEqual,BangEqual,Less,LessEqual,Greater,GreaterEqual,
- AndAnd,OrOr,PlusPlus,MinusMinus,PlusEqual,MinusEqual,
+ AndAnd,Ampersand,OrOr,PlusPlus,MinusMinus,PlusEqual,MinusEqual,
  ColonColon,Ellipsis,EndOfFile,Invalid
 };
 struct Token {TokenKind kind;std::string lexeme;std::size_t line;std::size_t column;};

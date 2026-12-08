@@ -1,0 +1,22 @@
+import stdlib;
+
+fn consume(i64 value) nil {
+    printfn("%d", value);
+}
+
+fn main() i32 {
+    mut i32 value = 10;
+    mut i32* pointer = &value;
+    mut u8* bytePointer = cast<u8*>(pointer);
+    *pointer = cast<i32>(value + 1);
+
+    i32[] numbers = {1, 2, 3};
+    i32 second = numbers[1];
+    i64 widened = second;
+    i32 narrowed = cast<i32>(widened);
+
+    consume(widened);
+    consume(second);
+    printfn("%d", narrowed);
+    return 0;
+}

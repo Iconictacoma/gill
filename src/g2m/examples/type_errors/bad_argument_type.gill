@@ -1,0 +1,5 @@
+fn take(i32 value) nil {}
+fn main() i32 {
+    take("wrong");
+    return 0;
+}

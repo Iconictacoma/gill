@@ -22,7 +22,7 @@ Token Lexer::scanToken(){skipWhitespaceAndComments();auto s=current_,l=line_,c=c
  case '*':k=TokenKind::Star;break;case '/':k=TokenKind::Slash;break;case '%':k=TokenKind::Percent;break;
  case '=':k=match('=')?TokenKind::EqualEqual:TokenKind::Equal;break;case '!':k=match('=')?TokenKind::BangEqual:TokenKind::Bang;break;
  case '<':k=match('=')?TokenKind::LessEqual:TokenKind::Less;break;case '>':k=match('=')?TokenKind::GreaterEqual:TokenKind::Greater;break;
- case '&':if(match('&'))k=TokenKind::AndAnd;break;case '|':if(match('|'))k=TokenKind::OrOr;break;
+ case '&':k=match('&')?TokenKind::AndAnd:TokenKind::Ampersand;break;case '|':if(match('|'))k=TokenKind::OrOr;break;
  }
  if(k==TokenKind::Invalid)errors_.push_back("line "+std::to_string(l)+":"+std::to_string(c)+": unexpected character");return make(k,s,l,c);
 }

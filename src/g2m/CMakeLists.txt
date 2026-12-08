@@ -67,3 +67,20 @@ add_test(NAME g2m_type_error_return
     COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/type_errors/return.gill
             -c ${CMAKE_CURRENT_BINARY_DIR}/type_error_return)
 set_tests_properties(g2m_type_error_return PROPERTIES WILL_FAIL TRUE)
+
+add_test(NAME g2m_type_system_features
+    COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/type_system_features.gill
+            -c ${CMAKE_CURRENT_BINARY_DIR}/type_system_features)
+foreach(case bad_cast bad_deref bad_index bad_argument_type bad_argument_count)
+    add_test(NAME g2m_type_error_${case}
+        COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/type_errors/${case}.gill
+                -c ${CMAKE_CURRENT_BINARY_DIR}/type_error_${case})
+    set_tests_properties(g2m_type_error_${case} PROPERTIES WILL_FAIL TRUE)
+endforeach()
+
+foreach(case bad_array_element bad_array_index_type)
+    add_test(NAME g2m_type_error_${case}
+        COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/type_errors/${case}.gill
+                -c ${CMAKE_CURRENT_BINARY_DIR}/type_error_${case})
+    set_tests_properties(g2m_type_error_${case} PROPERTIES WILL_FAIL TRUE)
+endforeach()
