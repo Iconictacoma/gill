@@ -2,7 +2,7 @@
 
 Use `cast<T>(expression)` for intentional numeric conversions and pointer-to-pointer conversions. Numeric casts are emitted as C++ `static_cast`; pointer casts are emitted as C++ `reinterpret_cast`.
 
-```rust
+```c3
 i64 large = 500;
 i32 small = cast<i32>(large);
 
@@ -17,7 +17,7 @@ It does not currently permit integer-to-pointer casts.
 
 Pointer declarations use the existing `T*` type spelling. The checker recognizes address-of (`&variable`), dereference (`*pointer`), pointer initializers and assignments, and rejects dereferencing a non-pointer expression.
 
-```rust
+```c3
 mut i32 value = 10;
 mut i32* pointer = &value;
 *pointer = 20;

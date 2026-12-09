@@ -10,8 +10,63 @@
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <cerrno>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 namespace fs=std::filesystem;
-static std::string shquote(const std::string&s){std::string o="'";for(char c:s){if(c=='\'')o+="'\\''";else o+=c;}return o+"'";}
+
+static std::string compilerExecutable(){
+ if(const char* configured=std::getenv("CXX");configured&&*configured)return configured;
+#ifdef _MSC_VER
+ return "cl";
+#else
+ return "c++";
+#endif
+}
+
+static bool isMsvcDriver(const std::string& executable){
+ std::string name=fs::path(executable).filename().string();
+ for(char& c:name)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+ return name=="cl"||name=="cl.exe"||name=="clang-cl"||name=="clang-cl.exe";
+}
+
+static int runProcess(const std::string& executable,const std::vector<std::string>& arguments){
+#ifdef _WIN32
+ std::vector<std::string> storage;
+ storage.reserve(arguments.size()+1);
+ storage.push_back(executable);
+ storage.insert(storage.end(),arguments.begin(),arguments.end());
+ std::vector<const char*> argv;
+ argv.reserve(storage.size()+1);
+ for(const auto& arg:storage)argv.push_back(arg.c_str());
+ argv.push_back(nullptr);
+ intptr_t result=_spawnvp(_P_WAIT,executable.c_str(),argv.data());
+ return result==-1?errno:static_cast<int>(result);
+#else
+ pid_t child=fork();
+ if(child<0)return errno;
+ if(child==0){
+   std::vector<char*> argv;
+   argv.reserve(arguments.size()+2);
+   argv.push_back(const_cast<char*>(executable.c_str()));
+   for(const auto& arg:arguments)argv.push_back(const_cast<char*>(arg.c_str()));
+   argv.push_back(nullptr);
+   execvp(executable.c_str(),argv.data());
+   _exit(errno==0?127:errno);
+ }
+ int status=0;
+ while(waitpid(child,&status,0)<0){if(errno==EINTR)continue;return errno;}
+ if(WIFEXITED(status))return WEXITSTATUS(status);
+ if(WIFSIGNALED(status))return 128+WTERMSIG(status);
+ return 1;
+#endif
+}
 static std::string cppType(const std::string&t){
  static const std::unordered_map<std::string,std::string> m={{"i8","std::int8_t"},{"i16","std::int16_t"},{"i32","std::int32_t"},{"int","std::int32_t"},{"i64","std::int64_t"},{"i128","__int128"},{"u8","std::uint8_t"},{"u16","std::uint16_t"},{"u32","std::uint32_t"},{"u64","std::uint64_t"},{"u128","unsigned __int128"},{"isize","std::intptr_t"},{"usize","std::uintptr_t"},{"f32","float"},{"f64","double"},{"bool","bool"},{"char","char"},{"string","std::string"},{"string[]","std::vector<std::string>"},{"zString*","char**"},{"nil","void"}};
  auto i=m.find(t);if(i!=m.end())return i->second;
@@ -441,7 +496,7 @@ template<class T,class... R> void emit_fmt(std::ostream& out,const std::string& 
  while(i<f.size()){
    if(f[i]=='%'&&i+1<f.size()&&f[i+1]=='%'){out<<'%';i+=2;continue;}
    if(f[i]=='%')break;
-   if(f[i]=='\\'&&i+1<f.size()){char e=f[i+1];out<<(e=='n'?'\\n':e=='t'?'\\t':e);i+=2;continue;}
+   if(f[i]=='\\'&&i+1<f.size()){char e=f[i+1];out<<(e=='n'?'\n':e=='t'?'\t':e);i+=2;continue;}
    out<<f[i++];
  }
  if(i>=f.size())throw std::runtime_error("too many format arguments");
@@ -453,7 +508,8 @@ template<class T,class... R> void emit_fmt(std::ostream& out,const std::string& 
  if(i>=f.size())throw std::runtime_error("incomplete format identifier");
  char c=f[i++];if(!fmt_ok<T>(c))throw std::runtime_error(std::string("format type mismatch for %")+c);
  std::ostringstream tmp;if(precision>=0)tmp<<std::fixed<<std::setprecision(precision);
- if(c=='x')tmp<<std::hex;if(c=='o')tmp<<std::oct;
+ if(c=='x')tmp<<std::hex;
+ if(c=='o')tmp<<std::oct;
  if constexpr(std::is_same_v<std::decay_t<T>,bool>)tmp<<(value?"true":"false");else tmp<<value;
  std::string v=tmp.str();if(width>(int)v.size()){std::string pad(width-v.size(),zero?'0':' ');v=left?v+pad:pad+v;}out<<v;
  emit_fmt(out,f,i,rest...);
@@ -696,11 +752,35 @@ int main(int argc,char**argv){
  if(!validateVisibility(allFunctions,err)){std::cerr<<"g2m: "<<err<<"\n";return 1;}
  if(!validateTypes(allFunctions,err)){std::cerr<<"g2m: type error: "<<err<<"\n";return 1;}
  fs::path cpp=output+".g2m.cpp";
+ if(!cpp.parent_path().empty()){
+   std::error_code directoryError;
+   fs::create_directories(cpp.parent_path(),directoryError);
+   if(directoryError){std::cerr<<"g2m: cannot create output directory: "<<directoryError.message()<<"\n";return 1;}
+ }
  if(!emit(allFunctions,rootProgram.moduleName,cpp,err)){std::cerr<<"g2m: "<<err<<"\n";return 1;}
- const char*cxx=std::getenv("CXX");
- std::string cmd=shquote(cxx?cxx:"c++")+" "+shquote(cpp.string())+
-   (release?" -std=c++20 -O2 -DNDEBUG":" -std=c++20 -O0 -g")+" -o "+shquote(output);
- int rc=std::system(cmd.c_str());std::error_code ec;fs::remove(cpp,ec);
- if(rc){std::cerr<<"g2m: host C++ compiler failed\n";return 1;}
+ const std::string cxx=compilerExecutable();
+ const bool msvc=isMsvcDriver(cxx);
+#ifdef _WIN32
+ if(fs::path(output).extension().empty())output+=".exe";
+#endif
+ std::vector<std::string> compilerArgs;
+ if(msvc){
+   compilerArgs={"/nologo","/std:c++20","/EHsc","/W4"};
+   if(release){compilerArgs.push_back("/O2");compilerArgs.push_back("/DNDEBUG");}
+   else{compilerArgs.push_back("/Od");compilerArgs.push_back("/Zi");}
+   compilerArgs.push_back(cpp.string());
+   compilerArgs.push_back("/Fe:"+output);
+   compilerArgs.push_back("/Fo:"+(output+".obj"));
+ }else{
+   compilerArgs={cpp.string(),"-std=c++20","-Wall","-Wextra"};
+   if(release){compilerArgs.push_back("-O2");compilerArgs.push_back("-DNDEBUG");}
+   else{compilerArgs.push_back("-O0");compilerArgs.push_back("-g");}
+   compilerArgs.push_back("-o");compilerArgs.push_back(output);
+ }
+ int rc=runProcess(cxx,compilerArgs);
+ std::error_code ec;
+ fs::remove(cpp,ec);
+ if(msvc)fs::remove(output+".obj",ec);
+ if(rc){std::cerr<<"g2m: host C++ compiler '"<<cxx<<"' failed (exit code "<<rc<<")\n";return 1;}
  std::cout<<"g2m: created executable '"<<output<<"'\n";return 0;
 }

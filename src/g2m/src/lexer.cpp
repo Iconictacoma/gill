@@ -24,7 +24,10 @@ Token Lexer::scanToken(){skipWhitespaceAndComments();auto s=current_,l=line_,c=c
  case '<':k=match('=')?TokenKind::LessEqual:TokenKind::Less;break;case '>':k=match('=')?TokenKind::GreaterEqual:TokenKind::Greater;break;
  case '&':k=match('&')?TokenKind::AndAnd:TokenKind::Ampersand;break;case '|':if(match('|'))k=TokenKind::OrOr;break;
  }
- if(k==TokenKind::Invalid)errors_.push_back("line "+std::to_string(l)+":"+std::to_string(c)+": unexpected character");return make(k,s,l,c);
+ if(k==TokenKind::Invalid) {
+   errors_.push_back("line "+std::to_string(l)+":"+std::to_string(c)+": unexpected character");
+ }
+ return make(k,s,l,c);
 }
 std::vector<Token> Lexer::scan(){std::vector<Token>v;do{v.push_back(scanToken());}while(v.back().kind!=TokenKind::EndOfFile);return v;}
 }

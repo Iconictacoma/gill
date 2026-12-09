@@ -84,3 +84,9 @@ foreach(case bad_array_element bad_array_index_type)
                 -c ${CMAKE_CURRENT_BINARY_DIR}/type_error_${case})
     set_tests_properties(g2m_type_error_${case} PROPERTIES WILL_FAIL TRUE)
 endforeach()
+
+
+# Exercise argument passing and output paths containing spaces on every host.
+add_test(NAME g2m_output_path_with_spaces
+    COMMAND g2m ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.gill
+            -c "${CMAKE_CURRENT_BINARY_DIR}/g2m path test/hello app")
